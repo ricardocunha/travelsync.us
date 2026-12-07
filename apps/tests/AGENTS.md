@@ -107,7 +107,9 @@ Known bugs (`known-bugs.spec.ts`):
 - two-letter currency in the wizard: `page error` "Invalid currency code" on the new plan's page
 - cleared "Event start" in the wizard: `stuck text` "Creating...", with `page error` "Invalid time value"
 
-The probes in `ui-failure-check.spec.ts` use the same pattern.
+The probes in `ui-failure-check.spec.ts` use the same pattern, with one more step: a probe that waits for a record calls `test.fail()` only after the record appears. If the check stops recording that failure, the wait times out before `test.fail()` and the probe turns red.
+
+Assert only what the bug breaks. Don't wait for the success message or page that one particular fix would show: a fix that rejects the input instead must also make the test pass.
 
 ## Local Rules
 
