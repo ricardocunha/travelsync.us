@@ -1,4 +1,4 @@
-import { expect, test } from "@playwright/test";
+import { expect, test } from "./support/ui-failure-check";
 
 test.describe("travel sync frontend slice", () => {
   test("shows the landing page promise clearly", async ({ page }) => {
