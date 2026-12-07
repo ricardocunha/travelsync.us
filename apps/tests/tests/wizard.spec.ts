@@ -122,9 +122,14 @@ test.describe("create-plan wizard", () => {
     await expect(noMatch).toBeVisible();
     await expect(page.getByText("No matches yet", { exact: true })).toBeVisible();
 
-    // Retry clears the message and searches again; the mock answers after about 90 ms.
+    // Retry clears the message and searches again. The mock answers after a 90 ms
+    // timer, too short to poll for reliably, so the page clock is paused until the
+    // test has seen the message go, then resumed for the new answer.
+    await page.clock.install();
+    await page.clock.pauseAt(Date.now() + 60_000);
     await page.getByRole("button", { name: "Retry airport search" }).click();
     await expect(noMatch).toBeHidden();
+    await page.clock.resume();
     await expect(noMatch).toBeVisible();
 
     await page.getByLabel("Departure city").fill("Miami");
