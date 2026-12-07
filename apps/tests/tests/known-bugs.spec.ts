@@ -24,7 +24,7 @@ test.describe("known UI bugs (expected to fail)", () => {
 
     test.fail();
     await save.click();
-    await waitForOutcome(page, page.getByText("Plan basics saved."));
+    // Waits up to STUCK_LIMIT_MS for "Saving..." to go. A fix may save the value or reject it.
     await expectNoUiFailures(page);
     await expect(heading).toBeVisible();
   });
@@ -64,8 +64,8 @@ test.describe("known UI bugs (expected to fail)", () => {
 
     test.fail();
     await create.click();
-    // Waits up to STUCK_LIMIT_MS for "Creating..." to go.
+    // Waits up to STUCK_LIMIT_MS for "Creating..." to go. A fix may create the plan
+    // or show a validation message; either passes.
     await expectNoUiFailures(page);
-    await expect(page).toHaveURL(/\/plans\/\d+$/);
   });
 });
