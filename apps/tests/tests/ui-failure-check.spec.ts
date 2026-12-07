@@ -12,10 +12,11 @@ import {
 /*
  * Probes: self-tests that prove the UI-failure check catches each kind of failure.
  *
- * Each probe that must fail first reaches its state with normal assertions, then
- * calls test.fail() inside the body. A failure before that line is a real failure
- * and turns the suite red. After test.fail(), the probe triggers (or waits for)
- * the failure, and the check fails the test when the body ends.
+ * Each probe that must fail first reaches its state with normal assertions,
+ * triggers the failure, and waits until the check has recorded it. Only then does
+ * it call test.fail() inside the body. A failure before that line, including a
+ * record that never appears, is a real failure and turns the suite red. After
+ * test.fail(), the check fails the test when the body ends.
  */
 
 const landingHeading = "Pick the best meeting point after the data speaks.";
@@ -33,23 +34,25 @@ test.describe("UI-failure check probes", () => {
   test("probe: an uncaught page error fails the test", async ({ page }) => {
     await openLandingPage(page);
 
-    test.fail();
     await page.evaluate(() => {
       window.setTimeout(() => {
         throw new Error("probe-page-error");
       }, 0);
     });
     await waitForRecord(page, "page error");
+
+    test.fail();
   });
 
   test("probe: a console.error fails the test", async ({ page }) => {
     await openLandingPage(page);
 
-    test.fail();
     await page.evaluate(() => {
       console.error("probe-console-error");
     });
     await waitForRecord(page, "console.error");
+
+    test.fail();
   });
 
   test("probe: an app response with status 500 fails the test", async ({ page }) => {
@@ -60,8 +63,9 @@ test.describe("UI-failure check probes", () => {
     expect(status).toBe(500);
     await response;
 
-    test.fail();
     await waitForRecord(page, "unexpected status");
+
+    test.fail();
   });
 
   test("allowance: an allowed status 500 and its console line pass", async ({ page, uiFailures }) => {
@@ -90,8 +94,9 @@ test.describe("UI-failure check probes", () => {
     expect(status).toBe(500);
     await response;
 
-    test.fail();
     await waitForRecord(page, "unexpected status");
+
+    test.fail();
   });
 
   test("allowance: an allowance that matches nothing fails the test", async ({ page, uiFailures }) => {
@@ -130,8 +135,9 @@ test.describe("UI-failure check probes", () => {
     );
     expect(outcome).toBe("rejected");
 
-    test.fail();
     await waitForRecord(page, "blocked request");
+
+    test.fail();
   });
 
   test("Google Fonts stylesheet is answered in the browser", async ({ page }) => {
