@@ -25,7 +25,7 @@ Implemented today:
   - plan detail and participant management
   - running destination search from the plan detail page
   - ranked destination cards, route detail, and side-by-side destination comparison on the plan detail page
-- Playwright smoke tests for the first frontend slice
+- Playwright browser tests for every route of the frontend in mock mode, on desktop and phone-size Chromium, failing on any UI failure (see `apps/tests/AGENTS.md`)
 
 Still scaffolded or pending:
 
@@ -201,11 +201,13 @@ Frontend unit tests:
 npm run test:web
 ```
 
-Browser smoke tests:
+Browser tests (Playwright, `apps/tests`):
 
 ```bash
 npm run test:e2e
 ```
+
+They cover every route of the frontend in mock mode (data held in the browser, no API or database), on desktop Chromium and a phone-size Chromium viewport. Every test fails on any UI failure: an uncaught page error, a `console.error`, a failed or blocked request, an unexpected 4xx/5xx response, the 404 page where it should not be, or a loading text that never goes away. Known bugs have expected-fail tests. Set `CI=1` so Playwright starts its own server instead of reusing one on port 4173. Details: `apps/tests/AGENTS.md`.
 
 Go API tests:
 
