@@ -53,6 +53,13 @@ export const GOOGLE_FONTS_STUB_HEADER_VALUE = "google-fonts-stub";
  */
 export const BROWSER_CANCELLED_REQUEST_ERROR = "net::ERR_ABORTED";
 
+/**
+ * The error Chromium reports for a request a test ends as timed out
+ * (`route.abort("timedout")`). Only a `timeout` allowance covers it; without
+ * one it is a `failed request` like any other.
+ */
+export const TIMED_OUT_REQUEST_ERROR = "net::ERR_TIMED_OUT";
+
 export type UiFailureLabel =
   | "page error"
   | "console.error"
@@ -73,17 +80,19 @@ export type UrlPattern = string | RegExp;
 
 /**
  * Something a test expects to happen and does not want reported.
- * Only the "status" kind exists today. The union stays open so a later
- * kind (for example a timed-out request) can be added beside it.
+ * - "status": a response with exactly that status on the URL pattern.
+ * - "timeout": a request on the URL pattern that failed with TIMED_OUT_REQUEST_ERROR.
  */
-export type UiFailureAllowance = {
-  kind: "status";
-  status: number;
-  url: UrlPattern;
-};
+export type UiFailureAllowance =
+  | {
+      kind: "status";
+      status: number;
+      url: UrlPattern;
+    }
+  | { kind: "timeout"; url: UrlPattern };
 
 export type UiFailureCheck = {
-  /** Allow one named status for a URL pattern, and Chromium's console line for it. */
+  /** Allow one named status (or a timed-out request) for a URL pattern, and Chromium's console line for it. */
   allow(allowance: UiFailureAllowance): void;
   /** This test expects the "Page not found" screen at its end. */
   allowNotFoundScreen(): void;
@@ -95,6 +104,7 @@ export type UiFailureCheck = {
 
 type ObservedResponse = { status: number; method: string; url: string };
 type ObservedConsoleError = { text: string; sourceUrl: string };
+type ObservedFailedRequest = { method: string; url: string; errorText: string };
 
 type CheckState = {
   appOrigin: string;
@@ -103,6 +113,7 @@ type CheckState = {
   direct: UiFailureRecord[];
   responses: ObservedResponse[];
   consoleErrors: ObservedConsoleError[];
+  failedRequests: ObservedFailedRequest[];
   blockedRequests: WeakSet<Request>;
 };
 
@@ -110,6 +121,9 @@ const statesByPage = new WeakMap<Page, CheckState>();
 
 // Chromium logs this line for every response with status >= 400.
 const CHROMIUM_STATUS_LINE = /^Failed to load resource: the server responded with a status of (\d+)/;
+
+// Chromium logs this line for a request that failed with TIMED_OUT_REQUEST_ERROR.
+const CHROMIUM_TIMED_OUT_LINE = `Failed to load resource: ${TIMED_OUT_REQUEST_ERROR}`;
 
 function stateFor(page: Page): CheckState {
   const state = statesByPage.get(page);
@@ -135,7 +149,19 @@ function coversResponse(allowance: UiFailureAllowance, response: ObservedRespons
   return allowance.kind === "status" && allowance.status === response.status && matchesUrl(allowance.url, response.url);
 }
 
+function coversFailedRequest(allowance: UiFailureAllowance, request: ObservedFailedRequest) {
+  return (
+    allowance.kind === "timeout" &&
+    request.errorText === TIMED_OUT_REQUEST_ERROR &&
+    matchesUrl(allowance.url, request.url)
+  );
+}
+
 function coversConsoleLine(allowance: UiFailureAllowance, line: ObservedConsoleError) {
+  if (allowance.kind === "timeout") {
+    return line.text === CHROMIUM_TIMED_OUT_LINE && line.sourceUrl !== "" && matchesUrl(allowance.url, line.sourceUrl);
+  }
+
   const match = CHROMIUM_STATUS_LINE.exec(line.text);
   return (
     allowance.kind === "status" &&
@@ -156,6 +182,12 @@ function liveRecords(state: CheckState): UiFailureRecord[] {
         label: "console.error",
         detail: line.sourceUrl ? `${line.text} (${line.sourceUrl})` : line.text,
       });
+    }
+  }
+
+  for (const request of state.failedRequests) {
+    if (!state.allowances.some((allowance) => coversFailedRequest(allowance, request))) {
+      records.push({ label: "failed request", detail: `${request.method} ${request.url} ${request.errorText}` });
     }
   }
 
@@ -211,10 +243,17 @@ async function screenRecords(page: Page, state: CheckState): Promise<UiFailureRe
 
 function unusedAllowanceRecords(state: CheckState): UiFailureRecord[] {
   return state.allowances
-    .filter((allowance) => !state.responses.some((response) => coversResponse(allowance, response)))
+    .filter((allowance) =>
+      allowance.kind === "timeout"
+        ? !state.failedRequests.some((request) => coversFailedRequest(allowance, request))
+        : !state.responses.some((response) => coversResponse(allowance, response)),
+    )
     .map((allowance) => ({
       label: "unused allowance" as const,
-      detail: `status ${allowance.status} for ${describePattern(allowance.url)} matched no response`,
+      detail:
+        allowance.kind === "timeout"
+          ? `timeout for ${describePattern(allowance.url)} matched no timed-out request`
+          : `status ${allowance.status} for ${describePattern(allowance.url)} matched no response`,
     }));
 }
 
@@ -249,7 +288,7 @@ function attach(page: Page, state: CheckState) {
     if (state.blockedRequests.has(request) || errorText === BROWSER_CANCELLED_REQUEST_ERROR) {
       return;
     }
-    state.direct.push({ label: "failed request", detail: `${request.method()} ${request.url()} ${errorText}` });
+    state.failedRequests.push({ method: request.method(), url: request.url(), errorText });
   });
 }
 
@@ -300,6 +339,7 @@ export const test = base.extend<{ uiFailures: UiFailureCheck }>({
         direct: [],
         responses: [],
         consoleErrors: [],
+        failedRequests: [],
         blockedRequests: new WeakSet<Request>(),
       };
       statesByPage.set(page, state);
