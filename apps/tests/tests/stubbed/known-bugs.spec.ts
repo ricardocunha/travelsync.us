@@ -49,6 +49,8 @@ test.describe("known UI bugs against the stubbed API (expected to fail)", () => 
     await page.goto("/plans");
     await expect(page.getByText("Loading plans...", { exact: true })).toHaveCount(0);
     await expect(page.getByText("No plans yet", { exact: true })).toHaveCount(0);
+    // The error state is reached: "Request failed" today, the stub's message after a fix.
+    await expect(page.getByText(new RegExp(`^(Request failed|${message})$`))).toBeVisible();
 
     test.fail();
     await expect(page.getByText(message)).toBeVisible();
