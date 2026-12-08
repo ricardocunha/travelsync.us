@@ -172,11 +172,13 @@ test.describe("wizard airport search, stubbed API", () => {
 
   test("shows no match when the API finds no airport", async ({ page, api }) => {
     await stubReferenceData(api);
-    await api.stub("GET", "/airports", json([]), { query: { city: "Zzzz" } });
+    const airports = await api.stub("GET", "/airports", json([]), { query: { city: "Zzzz" } });
     await page.goto("/plans/new");
     await openStep(page, "2");
 
     await page.getByLabel("Departure city").fill("Zzzz");
+    // Mock mode shows the same texts, so prove the stub answered.
+    await airports.waitForRequests();
 
     await expect(page.getByText('No airports found for "Zzzz".')).toBeVisible();
     await expect(page.getByText("No matches yet", { exact: true })).toBeVisible();
